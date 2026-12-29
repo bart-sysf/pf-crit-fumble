@@ -1,6 +1,4 @@
-# Only dist/, package files, and lockfile are needed
+# Only dist/ and the nginx settings are needed
 *
 !dist
-!package.json
-!pnpm-lock.yaml
-!pnpm-workspace.yaml
+!default.conf

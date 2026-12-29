@@ -11,9 +11,9 @@ Step into the dice-lit tavern and draw a fate from the deck: this app is a small
 
 - A single-page Astro app for drawing Pathfinder 1e-style critical hit and fumble outcomes.
 - A data-driven tool: the main card content lives in `src/data/critical-hits.yaml` and `src/data/fumbles.yaml`.
-- A lightweight front end where the app shell, interaction logic, and styling currently live together in `src/pages/index.astro`.
+- A lightweight static front end: the page and its styles are in `src/pages/index.astro`, the interaction logic is in `src/scripts/deck.js`, and nginx serves the built files.
 
-If you want to change the actual game content, start in `src/data/`. If you want to change how the app looks or behaves, start in `src/pages/index.astro` and `public/images/`.
+If you want to change the actual game content, start in `src/data/`. If you want to change how the app looks or behaves, start in `src/pages/index.astro`, `src/scripts/deck.js` and `public/images/`.
 
 ## Use it for your own table
 
@@ -42,16 +42,19 @@ Run everything from the repository root:
 | `pnpm dev` | Start the Astro dev server |
 | `pnpm build` | Build the app into `dist/` |
 | `pnpm preview` | Preview the production build locally |
+| `pnpm test` | Check the built site; run it after `pnpm build` |
 | `pnpm astro check` | Run Astro's built-in validation |
 
-There is currently no dedicated test suite or lint script in this repository.
+There is no lint script in this repository. nginx serves the site with `default.conf`, which sends a content security policy: a script or style must be a file, and a new outside host needs a place in the policy.
 
 ## Where the important pieces live
 
 - `src/data/critical-hits.yaml` - critical hit card text
 - `src/data/fumbles.yaml` - fumble card text
-- `src/pages/index.astro` - page markup, client-side behavior, and styles
-- `src/middleware.ts` - response security headers
+- `src/pages/index.astro` - page markup and styles
+- `src/scripts/deck.js` - client-side behavior
+- `default.conf` - nginx settings and the content security policy
+- `scripts/test-image.sh` - test of the finished image, run in CI
 - `public/images/` - card backs, icons, and background art
 - `.github/workflows/builddeploy.yml` - build/release workflow
 - `.releaserc.json` - semantic-release configuration for `CHANGELOG.md` and `VERSION`
@@ -69,14 +72,14 @@ Pull requests are welcome, especially if you want to:
 
 1. Fork the repository or create a branch.
 2. Make your changes.
-3. Run `pnpm dev`, `pnpm build`, and `pnpm astro check`.
+3. Run `pnpm dev`, `pnpm build`, `pnpm test`, and `pnpm astro check`.
 4. Open a pull request with a clear explanation of the gameplay or UI impact.
 
 ### Content conventions
 
 - Keep card data in the YAML files as flat entries with `title`, `type`, and `effect`.
 - Preserve the exact type names used by the app: `Bludgeoning`, `Piercing`, `Slashing`, and `Bomb/Spell`.
-- If you introduce new categories or deck behavior, update both the YAML data and the filtering/rendering logic in `src/pages/index.astro`.
+- If you introduce new categories or deck behavior, update both the YAML data and the filtering/rendering logic in `src/scripts/deck.js` and `src/pages/index.astro`.
 
 ### Release conventions
 

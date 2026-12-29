@@ -1,11 +1,4 @@
-FROM node:26-alpine AS production
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS production
 
-WORKDIR /app
-
-COPY dist/ ./dist/
-
-ENV HOST=0.0.0.0
-ENV PORT=8080
-EXPOSE 8080
-
-CMD ["node", "./dist/server/entry.mjs"]
+COPY default.conf /etc/nginx/conf.d/default.conf
+COPY dist/ /usr/share/nginx/html/
