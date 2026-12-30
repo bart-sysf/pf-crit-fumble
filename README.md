@@ -57,7 +57,7 @@ There is no lint script in this repository. nginx serves the site with `default.
 - `scripts/test-image.sh` - test of the finished image, run in CI
 - `public/images/` - card backs, icons, and background art
 - `.github/workflows/builddeploy.yml` - build/release workflow
-- `.releaserc.json` - semantic-release configuration for `CHANGELOG.md` and `VERSION`
+- `.releaserc.json` - semantic-release configuration
 
 ## Contributing
 
@@ -84,7 +84,7 @@ Pull requests are welcome, especially if you want to:
 ### Release conventions
 
 - Use Conventional Commit prefixes such as `feat:`, `fix:`, and `chore:` when possible.
-- `CHANGELOG.md` and `VERSION` are managed by semantic-release during the release flow.
+- semantic-release makes a tag for each release and no commit. Release notes are on GitHub's Releases page.
 
 ## Built with Astro
 
