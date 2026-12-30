@@ -1,11 +1,9 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
-import node from '@astrojs/node';
 
-// https://astro.build/config
 export default defineConfig({
 	output: 'static',
-	adapter: node({
-		mode: 'standalone',
-	}),
+	// The policy in default.conf allows only files, no styles or scripts in the page.
+	build: { inlineStylesheets: 'never' },
+	vite: { build: { assetsInlineLimit: 0 } },
 });
