@@ -13,7 +13,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
         - 'actions/github-script@v9.0.0'
-        - 'aquasecurity/setup-trivy@v0.2.6'
+        - 'aquasecurity/setup-trivy@v0.3.1'
         - 'cycjimmy/semantic-release-action@v8.1.4'
         - 'docker/login-action@v4.8.0'
 dependencies:
@@ -52,9 +52,9 @@ dependencies:
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'aquasecurity/setup-trivy@v0.2.6':
-        ref: 'v0.2.6'
-        commit: 'sha1-3fb12ec12f41e471780db15c232d5dd185dcb514'
+    'aquasecurity/setup-trivy@v0.3.1':
+        ref: 'v0.3.1'
+        commit: 'sha1-81e514348e19b6112ce2a7e3ecbafe19c1e1f567'
         owner_id: 12783832
         repo_id: 869952525
         uses:
