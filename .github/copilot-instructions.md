@@ -19,7 +19,7 @@
 - The browser script drives the whole interaction flow: title screen -> shuffle animation -> result screen. Random card selection happens client-side by filtering the loaded YAML entries per weapon type.
 - Static presentation assets live under `public/images` and are referenced directly by string paths from `index.astro`.
 - There is no middleware: `default.conf` and the ingress set the response headers.
-- Release and deployment behavior spans several files: `.github/workflows/builddeploy.yml` runs the build and semantic-release, `.releaserc.json` updates `CHANGELOG.md` and `VERSION`, and `Dockerfile` packages the built `dist` output with nginx for GHCR. Changes to the Astro output should be coordinated across `astro.config.mjs`, `default.conf`, the workflow, and the Dockerfile.
+- Release and deployment behavior spans several files: `.github/workflows/builddeploy.yml` runs the build and semantic-release, `.releaserc.json` sets the version and the release notes, and `Dockerfile` packages the built `dist` output with nginx for GHCR. Changes to the Astro output should be coordinated across `astro.config.mjs`, `default.conf`, the workflow, and the Dockerfile.
 
 ## Key conventions
 
@@ -27,4 +27,4 @@
 - Treat the YAML files as the source of truth for game content. Each entry is a flat object with `title`, `type`, and `effect`; there is no separate schema or transformation layer.
 - Preserve the exact weapon-type strings across the YAML files and UI logic. `src/scripts/deck.js` filters cards by matching YAML `type` values against hardcoded UI values such as `Bludgeoning`, `Piercing`, `Slashing`, and `Bomb/Spell`.
 - Follow `.editorconfig`: 4-space indentation by default, 2 spaces for YAML.
-- `CHANGELOG.md` and `VERSION` are release-managed artifacts. Do not hand-edit them during normal feature work unless the task is specifically about release metadata or history repair.
+- A release makes a tag and no commit. Release notes are on GitHub's Releases page; `CHANGELOG.md` is no longer updated.

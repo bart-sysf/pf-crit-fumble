@@ -1,3 +1,5 @@
+Newer releases are on [GitHub](https://github.com/bart-sysf/pf-crit-fumble/releases). This file ends at version 1.3.6.
+
 ## [1.3.6](https://github.com/bart-sysf/pf-crit-fumble/compare/v1.3.5...v1.3.6) (2026-12-30)
 
 
