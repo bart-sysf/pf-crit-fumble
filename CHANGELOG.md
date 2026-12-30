@@ -1,3 +1,10 @@
+## [1.3.6](https://github.com/bart-sysf/pf-crit-fumble/compare/v1.3.5...v1.3.6) (2026-12-30)
+
+
+### Bug Fixes
+
+* serve the site with nginx, own fonts and security headers ([c33115d](https://github.com/bart-sysf/pf-crit-fumble/commit/c33115da16970a57a8ee6ce7a0002b55c6e8d36e))
+
 ## [1.3.5](https://github.com/bart-sysf/pf-crit-fumble/compare/v1.3.4...v1.3.5) (2026-11-21)
 
 ## [1.3.4](https://github.com/bart-sysf/pf-crit-fumble/compare/v1.3.3...v1.3.4) (2026-11-21)
