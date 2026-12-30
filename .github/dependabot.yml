@@ -39,6 +39,9 @@ updates:
       include: "scope"
     cooldown:
       default-days: 7
+    ignore:
+      # Raised by hand, together with semantic_version in release-images.yml.
+      - dependency-name: cycjimmy/semantic-release-action
 
   # Enable version updates for Docker
   - package-ecosystem: "docker"

@@ -33,6 +33,6 @@
             }
         ],
         "@semantic-release/release-notes-generator",
-        "@semantic-release/github"
+        ["@semantic-release/github", { "successComment": false, "releasedLabels": false, "failComment": false, "failCommentCondition": false }]
     ]
 }

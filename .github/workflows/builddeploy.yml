@@ -9,29 +9,26 @@ on:
     branches:
       - "main"
 
+permissions:
+  contents: read
+
 defaults:
   run:
     shell: bash --noprofile --norc -euo pipefail {0}
 
 jobs:
-  build-and-deploy:
-    if: github.actor != 'dependabot[bot]'
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-      packages: write
-      issues: write
-      pull-requests: write
+    timeout-minutes: 15
+    env:
+      IMAGES: ghcr.io/bart-sysf/pf-crit-fumble
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Verify actions-lock
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh extension install github/gh-actions-lock
-          gh actions-lock --verify
+        uses: github/gh-actions-lock@verify/v0.5.1
 
       - name: Set up Node.js
         uses: actions/setup-node@v7.1.0
@@ -60,203 +57,32 @@ jobs:
       - name: Test the image
         run: bash scripts/test-image.sh
 
-      - if: github.event_name != 'pull_request'
-        uses: cycjimmy/semantic-release-action@v8.1.4
-        id: release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Name the tested image
+        run: docker tag site-test "$IMAGES:verified"
 
-      - uses: docker/setup-buildx-action@v4.4.1
-        if: steps.release.outputs.new_release_published == 'true'
+      - name: Save the verified image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir verified
+          for image in $IMAGES; do
+            docker save "$image:verified" --output "verified/${image##*/}.tar"
+          done
 
-      - uses: docker/login-action@v4.8.0
-        if: steps.release.outputs.new_release_published == 'true'
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          name: verified-image
+          path: verified
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
 
-      - uses: docker/build-push-action@v7.4.0
-        if: steps.release.outputs.new_release_published == 'true'
-        with:
-          context: .
-          push: true
-          target: production
-          tags: ghcr.io/bart-sysf/${{ github.event.repository.name }}:${{ steps.release.outputs.new_release_version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy scan
-        id: trivy
-        uses: aquasecurity/trivy-action@v0.36.0
-        if: steps.release.outputs.new_release_published == 'true'
-        with:
-          image-ref: ghcr.io/bart-sysf/${{ github.event.repository.name }}:${{ steps.release.outputs.new_release_version }}
-          format: "json"
-          output: "trivy-results.json"
-          exit-code: "0"
-          ignore-unfixed: true
-          vuln-type: "os,library"
-          severity: "CRITICAL,HIGH"
-
-      - name: Publish Trivy findings to release summary
-        if: steps.release.outputs.new_release_published == 'true'
-        uses: actions/github-script@v9.0.0
-        env:
-          APP_NAME: ${{ github.event.repository.name }}
-          IMAGE_REF: ghcr.io/bart-sysf/${{ github.event.repository.name }}:${{ steps.release.outputs.new_release_version }}
-          REPORT_FILE: trivy-results.json
-        with:
-          script: |
-            const fs = require('fs');
-
-            const reportPath = process.env.REPORT_FILE;
-            if (!fs.existsSync(reportPath)) {
-              await core.summary
-                .addHeading(`Trivy scan: ${process.env.APP_NAME}`, 3)
-                .addRaw(`Report file not found: ${reportPath}`)
-                .write();
-              return;
-            }
-
-            const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
-            const vulnerabilities = [];
-
-            for (const result of report.Results || []) {
-              for (const vuln of result.Vulnerabilities || []) {
-                vulnerabilities.push(vuln);
-              }
-            }
-
-            const total = vulnerabilities.length;
-            const critical = vulnerabilities.filter(v => v.Severity === 'CRITICAL').length;
-            const high = vulnerabilities.filter(v => v.Severity === 'HIGH').length;
-
-            await core.summary
-              .addHeading(`Trivy scan: ${process.env.APP_NAME}`, 3)
-              .addRaw(`Image: ${process.env.IMAGE_REF}`)
-              .addBreak()
-              .addBreak()
-              .addTable([
-                [{ data: 'Total', header: true }, { data: 'Critical', header: true }, { data: 'High', header: true }],
-                [String(total), String(critical), String(high)]
-              ]);
-
-            if (total > 0) {
-              const topFindings = vulnerabilities.slice(0, 10).map(v => [
-                v.VulnerabilityID || 'unknown',
-                v.Severity || 'UNKNOWN',
-                v.PkgName || '-',
-                v.InstalledVersion || '-',
-                v.FixedVersion || '-'
-              ]);
-
-              await core.summary
-                .addRaw('Top findings (first 10):')
-                .addBreak()
-                .addTable([
-                  [
-                    { data: 'ID', header: true },
-                    { data: 'Severity', header: true },
-                    { data: 'Package', header: true },
-                    { data: 'Installed', header: true },
-                    { data: 'Fixed', header: true }
-                  ],
-                  ...topFindings
-                ]);
-            }
-
-            await core.summary.write();
-
-      - name: Create or update Trivy findings issue
-        if: steps.release.outputs.new_release_published == 'true'
-        uses: actions/github-script@v9.0.0
-        env:
-          APP_NAME: ${{ github.event.repository.name }}
-          IMAGE_REF: ghcr.io/bart-sysf/${{ github.event.repository.name }}:${{ steps.release.outputs.new_release_version }}
-          REPORT_FILE: trivy-results.json
-        with:
-          script: |
-            const fs = require('fs');
-
-            const reportPath = process.env.REPORT_FILE;
-            if (!fs.existsSync(reportPath)) {
-              core.warning(`Trivy report not found at ${reportPath}`);
-              return;
-            }
-
-            const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
-            const vulnCount = (report.Results || []).reduce((sum, result) => {
-              return sum + ((result.Vulnerabilities || []).length);
-            }, 0);
-
-            if (vulnCount === 0) {
-              core.info('No Trivy findings detected.');
-              return;
-            }
-
-            const labelName = 'trivy-findings';
-            try {
-              await github.rest.issues.getLabel({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                name: labelName
-              });
-            } catch {
-              await github.rest.issues.createLabel({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                name: labelName,
-                color: 'd73a4a',
-                description: 'Automated Trivy vulnerability findings'
-              });
-            }
-
-            const title = `security: trivy findings for ${process.env.APP_NAME}`;
-            const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
-            const body = [
-              `Automated Trivy scan detected vulnerabilities for ${process.env.APP_NAME}.`,
-              '',
-              `- Image: ${process.env.IMAGE_REF}`,
-              `- Total findings: ${vulnCount}`,
-              `- Workflow run: ${runUrl}`,
-              '',
-              'The full scan report is stored in trivy-results.json in the workflow job workspace.'
-            ].join('\n');
-
-            const { data: issues } = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              labels: labelName,
-              per_page: 100
-            });
-
-            const existing = issues.find(issue => issue.title === title);
-
-            if (existing) {
-              await github.rest.issues.update({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.number,
-                title,
-                body
-              });
-              await github.rest.issues.addAssignees({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.number,
-                assignees: ['bart-sysf']
-              });
-              core.info(`Updated issue #${existing.number}`);
-            } else {
-              const { data: created } = await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title,
-                body,
-                labels: [labelName],
-                assignees: ['bart-sysf']
-              });
-              core.info(`Created issue #${created.number}`);
-            }
+  release:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]'
+    permissions:
+      contents: write
+      packages: write
+    uses: $/.github/workflows/release-images.yml
+    with:
+      images: ghcr.io/bart-sysf/pf-crit-fumble

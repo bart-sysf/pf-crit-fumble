@@ -37,7 +37,8 @@ test('the workflow tests the pages and the image before a release', () => {
     const steps = readFileSync('.github/workflows/builddeploy.yml', 'utf8').split(/\n(?=\s+- )/);
     const at = (text) => steps.findIndex((step) => step.includes(text));
     for (const run of ['run: pnpm test', 'run: bash scripts/test-image.sh']) {
-        assert.ok(at('run: pnpm build') < at(run) && at(run) < at('semantic-release'), `${run} must stand between the build and the release`);
+        assert.ok(at('run: pnpm build') < at(run) && at(run) < at('$/.github/workflows/release-images.yml'), `${run} must stand between the build and the release`);
         assert.doesNotMatch(steps[at(run)], /continue-on-error|\bif:|\|\|/, `${run} must always run and count`);
     }
+    assert.match(readFileSync('.github/workflows/builddeploy.yml', 'utf8'), /\n  release:\n    needs: verify\n/);
 });

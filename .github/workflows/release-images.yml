@@ -1,0 +1,246 @@
+name: Release images
+
+# Scans, makes a release and publishes the images that the caller built and tested.
+# The caller never calls this for a pull request.
+# This file is the same in every repository. Only the versions of the actions may differ.
+on:
+  workflow_call:
+    inputs:
+      images:
+        description: Full image names, one per line. The artifact verified-image holds one <last part of the name>.tar for each, with the tag verified.
+        required: true
+        type: string
+      version-file:
+        description: Path in the images that gets the version number. Empty for none.
+        type: string
+        default: ''
+      image-version:
+        description: Version that the images already carry. Another version isn't published. Empty when they carry none.
+        type: string
+        default: ''
+      working-directory:
+        description: Folder with .releaserc.json and the lock files.
+        type: string
+        default: .
+      tag-prefix:
+        description: Text before the version number in the git tag.
+        type: string
+        default: v
+      rebuild-version:
+        description: Existing version whose image is built again and replaced. Empty for a normal release.
+        type: string
+        default: ''
+    outputs:
+      version:
+        description: The version that belongs to this commit, or empty.
+        value: ${{ jobs.release.outputs.version }}
+      git-tag:
+        description: The git tag of that version, or empty.
+        value: ${{ jobs.release.outputs.git-tag }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+jobs:
+  # Looks for known weaknesses. It only warns: nothing in scan can stop a release.
+  scan:
+    name: Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        continue-on-error: true
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8.0.2
+        continue-on-error: true
+        with:
+          name: verified-image
+          path: ${{ runner.temp }}/verified
+
+      - uses: aquasecurity/setup-trivy@v0.2.6
+        continue-on-error: true
+        with:
+          version: v0.70.0
+
+      - name: Scan the lock files and the images
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          IMAGES: ${{ inputs.images }}
+          FOLDER: ${{ inputs.working-directory }}
+          VERIFIED: ${{ runner.temp }}/verified
+          RESULTS: ${{ runner.temp }}/results
+        run: |
+          mkdir -p "$RESULTS"
+          options=(--scanners vuln --pkg-types os,library --ignore-unfixed --severity HIGH,CRITICAL --format json --no-progress)
+          failed=0
+          trivy fs "${options[@]}" --output "$RESULTS/lock-files.json" "$FOLDER" || failed=1
+          while read -r image; do
+            [[ -n "$image" ]] || continue
+            name=${image##*/}
+            trivy image "${options[@]}" --input "$VERIFIED/$name.tar" --output "$RESULTS/$name.json" || failed=1
+          done <<<"$IMAGES"
+          exit "$failed"
+
+      - name: Report the findings
+        uses: actions/github-script@v9.0.0
+        continue-on-error: true
+        env:
+          IMAGES: ${{ inputs.images }}
+          RESULTS: ${{ runner.temp }}/results
+        with:
+          script: |
+            const fs = require('fs');
+            const names = process.env.IMAGES.split('\n').map((line) => line.trim().split('/').pop()).filter(Boolean);
+            const rows = [];
+            let total = 0;
+            for (const name of ['lock-files', ...names]) {
+              try {
+                const report = JSON.parse(fs.readFileSync(`${process.env.RESULTS}/${name}.json`, 'utf8'));
+                const found = (report.Results || []).flatMap((result) => result.Vulnerabilities || []);
+                const count = (severity) => found.filter((item) => item.Severity === severity).length;
+                rows.push([name, count('CRITICAL'), count('HIGH')]);
+                total += found.length;
+              } catch {
+                rows.push([name, 'not scanned', 'not scanned']);
+                core.warning(`Trivy has no result for ${name}. The release continues.`);
+              }
+            }
+            const header = ['Part', 'Critical', 'High'];
+            await core.summary.addHeading('Trivy scan before the release', 3)
+              .addTable([header.map((data) => ({ data, header: true })), ...rows.map((row) => row.map(String))])
+              .write();
+            if (total > 0) core.warning(`Trivy found ${total} serious weaknesses with a fix. The release continues.`);
+
+  release:
+    name: Release
+    needs: scan
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.repository }}-${{ inputs.tag-prefix }}
+      cancel-in-progress: false
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      git-tag: ${{ steps.version.outputs.git-tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        if: inputs.rebuild-version == ''
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # semantic_version is the version in the package-lock.json of this action.
+      # So every package comes from that lock file. Raise the two together, and add no extra_plugins.
+      - uses: cycjimmy/semantic-release-action@v8.1.4
+        id: semantic
+        if: inputs.rebuild-version == ''
+        with:
+          semantic_version: 25.0.9
+          working_directory: ${{ inputs.working-directory }}
+          tag_format: ${{ inputs.tag-prefix }}${version}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Choose the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED: ${{ steps.semantic.outputs.new_release_published }}
+          NEW_VERSION: ${{ steps.semantic.outputs.new_release_version }}
+          REBUILD_VERSION: ${{ inputs.rebuild-version }}
+          IMAGE_VERSION: ${{ inputs.image-version }}
+          PREFIX: ${{ inputs.tag-prefix }}
+        run: |
+          if [[ -n "$REBUILD_VERSION" ]]; then
+            version=$REBUILD_VERSION
+          elif [[ "$PUBLISHED" == true ]]; then
+            version=$NEW_VERSION
+          else
+            # A complete rerun: this commit has its tag, but maybe not its image.
+            tag=$(git -c versionsort.suffix=- tag --points-at HEAD --list "$PREFIX[0-9]*" --sort=-version:refname | sed -n 1p)
+            version=${tag#"$PREFIX"}
+          fi
+          if [[ -z "$version" ]]; then
+            newest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha) || newest=unknown
+            if [[ "$newest" == "$GITHUB_SHA" ]]; then
+              echo '::notice::No release belongs to this commit.'
+            else
+              echo "::warning title=No release::This run made no release, because this is no longer the newest commit of $GITHUB_REF_NAME (newest: $newest). A run of a newer commit makes it. If there is none, use the button Run workflow on $GITHUB_REF_NAME."
+            fi
+            exit 0
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$version is not a version number."
+            exit 1
+          fi
+          if [[ -n "$IMAGE_VERSION" && "$IMAGE_VERSION" != "$version" ]]; then
+            echo "::error::The image carries $IMAGE_VERSION, but the release is $version."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "git-tag=$PREFIX$version" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.release.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: verified-image
+          path: ${{ runner.temp }}/verified
+
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # Don't set up buildx here: only the builder of Docker itself sees the loaded image.
+      - name: Publish the images
+        env:
+          IMAGES: ${{ inputs.images }}
+          VERSION: ${{ needs.release.outputs.version }}
+          VERSION_FILE: ${{ inputs.version-file }}
+          REPLACE: ${{ inputs.rebuild-version != '' }}
+          VERIFIED: ${{ runner.temp }}/verified
+        run: |
+          context=$(mktemp -d)
+          printf '%s\n' "$VERSION" > "$context/VERSION"
+          while read -r image; do
+            [[ -n "$image" ]] || continue
+            target="$image:$VERSION"
+            if [[ "$REPLACE" != true ]]; then
+              if answer=$(docker manifest inspect "$target" 2>&1); then
+                echo "$target exists already."
+                continue
+              fi
+              if ! grep -qiE 'no such manifest|manifest unknown|name unknown|: not found' <<<"$answer"; then
+                echo "::error::No clear answer about $target: $answer"
+                exit 1
+              fi
+            fi
+            docker load --input "$VERIFIED/${image##*/}.tar"
+            if [[ -n "$VERSION_FILE" ]]; then
+              printf 'FROM %s:verified\nCOPY VERSION %s\n' "$image" "$VERSION_FILE" |
+                docker build --tag "$target" --file - "$context"
+            else
+              docker tag "$image:verified" "$target"
+            fi
+            docker push "$target"
+          done <<<"$IMAGES"
