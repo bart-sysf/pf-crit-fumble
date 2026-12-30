@@ -19,7 +19,7 @@
 - The browser script drives the whole interaction flow: title screen -> shuffle animation -> result screen. Random card selection happens client-side by filtering the loaded YAML entries per weapon type.
 - Static presentation assets live under `public/images` and are referenced directly by string paths from `index.astro`.
 - There is no middleware: `default.conf` and the ingress set the response headers.
-- Release and deployment behavior spans several files: `.github/workflows/builddeploy.yml` runs the build and semantic-release, `.releaserc.json` sets the version and the release notes, and `Dockerfile` packages the built `dist` output with nginx for GHCR. Changes to the Astro output should be coordinated across `astro.config.mjs`, `default.conf`, the workflow, and the Dockerfile.
+- Release and deployment behavior spans several files: `.github/workflows/builddeploy.yml` tests and builds, `.github/workflows/release-images.yml` releases and publishes the tested image, `.releaserc.json` sets the version and the release notes, and `Dockerfile` packages the built `dist` output with nginx for GHCR. Changes to the Astro output should be coordinated across `astro.config.mjs`, `default.conf`, the workflow, and the Dockerfile.
 
 ## Key conventions
 

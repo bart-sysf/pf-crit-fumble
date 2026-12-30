@@ -1,14 +1,8 @@
 allowBuilds:
   esbuild: true
-  sharp: true
-
-ignoredBuiltDependencies:
-  - sharp
+  sharp: false
 
 minimumReleaseAge: 4320
-
-onlyBuiltDependencies:
-  - esbuild
 
 strictDepBuilds: true
 

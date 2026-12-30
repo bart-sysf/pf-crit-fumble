@@ -56,7 +56,8 @@ There is no lint script in this repository. nginx serves the site with `default.
 - `default.conf` - nginx settings and the content security policy
 - `scripts/test-image.sh` - test of the finished image, run in CI
 - `public/images/` - card backs, icons, and background art
-- `.github/workflows/builddeploy.yml` - build/release workflow
+- `.github/workflows/builddeploy.yml` - test and build workflow
+- `.github/workflows/release-images.yml` - scans, releases and publishes the tested image
 - `.releaserc.json` - semantic-release configuration
 
 ## Contributing
